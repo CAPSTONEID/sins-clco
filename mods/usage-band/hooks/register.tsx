@@ -11,6 +11,8 @@ const runs = atom({ plugin: 'progress-pane', key: 'runs' } as const, [])
 const subsOpen = atom({ plugin: 'usage-band', key: 'subsOpen' } as const, false)
 // Ponytail save 줄 펼침 ([P] 버튼), 기본 숨김
 const ptOpen = atom({ plugin: 'usage-band', key: 'ptOpen' } as const, false)
+// 하단 버튼 줄 펼침 ([B] 버튼), 기본 펼침
+const btnOpen = atom({ plugin: 'usage-band', key: 'btnOpen' } as const, true)
 const jobs = atom({ plugin: 'progress-pane', key: 'jobs' } as const, [])
 // 옆 칸 표시 여부: 옵션 기본값 위에 /usage-band 로 정한 값($.store)이 우선
 const beside = atom({ plugin: 'usage-band', key: 'beside' } as const, true)
@@ -324,6 +326,15 @@ export const segSvg = (n: number, lv: number, [from, to]: readonly [string, stri
   )
 }
 
+// 하단 버튼 줄: herdr 버튼 바(~/.config/herdr-app/mods/hello-button)와 같은 기능·색·순서 (Spot Contents Upload·Hide·Save & Exit 는 뺌)
+// ponytail: herdr 쪽 드래그 순서 바꾸기·파티클은 안 옮김
+export const BTNS = [
+  { id: 'clear', label: 'Clear', color: '#ff6b6b' },
+  { id: 'resume', label: 'Resume', color: '#4dd0ff' },
+  { id: 'wiki', label: 'Wiki Throw', color: '#a3e635' },
+  { id: 'exit', label: 'Exit', color: '#e5e5e5' },
+] as const
+
 export const register: Register = (on, options) => {
 
   // 시작 시 1회 읽기 (resume 세션이면 바로 값이 있음)
@@ -336,6 +347,9 @@ export const register: Register = (on, options) => {
     // [P] Ponytail save 줄 펼침: 지난 세션 값, 없으면 숨김
     const ptSaved = await $.store.get('ptOpen')
     await update($, ptOpen, () => ptSaved === true)
+    // [B] 하단 버튼 줄 펼침: 지난 세션 값, 없으면 펼침
+    const btnSaved = await $.store.get('btnOpen')
+    await update($, btnOpen, () => btnSaved !== false)
     const u = await $.session.usage()
     // 첫 응답 전에는 엔진 한도 값이 비어 있다: 지난 세션이 저장한 값으로 막대를 바로 띄우고 '이전 값' 표시
     const lastLimits = u.rateLimits.length ? undefined : ((await $.store.get('limits').catch(() => undefined)) as SessionRateLimit[] | undefined)
@@ -449,6 +463,16 @@ export const register: Register = (on, options) => {
       if (which === 'ponytail') await $.fs.write(ponytailFile($), to ?? '')
       pending.add(which)
       $.ui.toast(`${which === 'ponytail' ? 'Ponytail' : 'Caveman'} → ${to ? to.toUpperCase() : 'OFF'} · 다음 입력부터 적용`)
+    }
+    // 하단 버튼 줄 ([B] 로 숨기기·펼치기) 동작
+    const isBtnOpen = await read($, btnOpen)
+    const actions: Record<(typeof BTNS)[number]['id'], () => Promise<unknown>> = {
+      // 확인 줄([Yes] [No])을 띄우고 Yes 일 때만 /clear
+      clear: () => update($, picker, x => (x === 'clear' ? null : 'clear')),
+      resume: () => $.command.run({ command: 'resume' }),
+      // 입력창에 넣기만 함 (Enter 없음)
+      wiki: () => $.prompt.fill({ text: '/sins-wiki-pass ', mode: 'insert' }),
+      exit: () => $.command.run({ command: 'exit' }),
     }
     const table = $.ui.resolve(e)
     const { Box, Text, Button } = table
@@ -690,7 +714,7 @@ tasks.length > 0 && (
           ]}
         </Box>
     )
-    const pickerRow = pk && (
+    const pickerRow = pk && pk !== 'clear' && (
           // 선택 줄: 지금 값은 굵게, 누르면 바로 /model·/effort 실행. [×] 닫기
           <Box flexDirection="row" marginBottom={1}>
             <Text dimColor>{`${pk[0]!.toUpperCase() + pk.slice(1)}:  `}</Text>
@@ -805,7 +829,7 @@ tasks.length > 0 && (
       // 오른쪽 여백 없이 붙여 버튼이 엔진의 [-] 바로 옆에 오게
       <Box flexDirection="column" paddingLeft={1}>
         {/* 위 스피너·팁 줄과 분리하는 구분선 */}
-        {/* 왼쪽 끝 버튼: [×] 단계 목록 비우기(/steps-clear) · [‣] 옆 패널 열기·닫기(/progress-toggle) · [P] Ponytail save 줄 숨기기·보이기, 그 뒤로 구분선. 엔진의 [-] 는 맨 오른쪽 5칸 고정 */}
+        {/* 왼쪽 끝 버튼: [×] 단계 목록 비우기(/steps-clear) · [‣] 옆 패널 열기·닫기(/progress-toggle) · [P] Ponytail save 줄 숨기기·보이기 · [B] 하단 버튼 줄 숨기기·펼치기, 그 뒤로 구분선. 엔진의 [-] 는 맨 오른쪽 5칸 고정 */}
         <Box flexDirection="row">
           <Button plain label="[×]" onPress={() => void $.command.run({ command: 'steps-clear' }).catch(() => undefined)} />
           <Text> </Text>
@@ -822,7 +846,18 @@ tasks.length > 0 && (
             }
           />
           <Text> </Text>
-          <Text dimColor>{'─'.repeat(Math.max(10, e.props.bodyColumns - 1 - 12))}</Text>
+          {/* [B]: 하단 버튼 줄 숨기기·펼치기 */}
+          <Button
+            plain
+            label="[B]"
+            onPress={() =>
+              void update($, btnOpen, x => !x)
+                .then(async () => $.store.set('btnOpen', await read($, btnOpen)))
+                .catch(() => undefined)
+            }
+          />
+          <Text> </Text>
+          <Text dimColor>{'─'.repeat(Math.max(10, e.props.bodyColumns - 1 - 16))}</Text>
         </Box>
         {/* 아래 입력창 앞 엔진 여백(1줄)과 맞추는 빈 줄 */}
         <Text> </Text>
@@ -940,6 +975,37 @@ tasks.length > 0 && (
             </Box>
           )}
         </Box>
+        {/* 하단 버튼 줄 ([B] 로 숨기기·펼치기): herdr 버튼 바와 같은 기능·색 */}
+        {isBtnOpen && (
+          <Box flexDirection="column" marginTop={1}>
+            {/* Clear 확인 줄: Yes 일 때만 /clear */}
+            {pk === 'clear' && (
+              <Box flexDirection="row">
+                <Text>세션을 CLEAR 하시겠습니까?  </Text>
+                <Button
+                  plain
+                  key="hb-clear-yes"
+                  onPress={() => void update($, picker, () => null).then(() => $.command.run({ command: 'clear' })).catch(() => undefined)}
+                >
+                  <Text bold color="#ff6b6b">[Yes]</Text>
+                </Button>
+                <Text> </Text>
+                <Button plain key="hb-clear-no" label="[No]" onPress={() => void update($, picker, () => null).catch(() => undefined)} />
+              </Box>
+            )}
+            <Box flexDirection="row" flexWrap="wrap" gap={1}>
+              {BTNS.map(b => (
+                <Button
+                  key={`hb-${b.id}`}
+                  plain
+                  onPress={() => void actions[b.id]().catch(err => $.ui.toast(`${b.label} 실패: ${String(err).slice(0, 80)}`))}
+                >
+                  <Text bold color="#111111" backgroundColor={b.color}>{` ${b.label} `}</Text>
+                </Button>
+              ))}
+            </Box>
+          </Box>
+        )}
       </Box>
     )
   })

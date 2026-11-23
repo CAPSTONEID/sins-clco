@@ -25,7 +25,7 @@ test('세 게이지가 터미널에 그려진다', async ($, on) => {
   await ui.unmount()
 })
 
-test('맨 위에 구분선이 있다 (왼쪽 여백 1칸 + 왼쪽 [×] [‣] [P] 버튼 자리 12칸 제외)', async ($, on) => {
+test('맨 위에 구분선이 있다 (왼쪽 여백 1칸 + 왼쪽 [×] [‣] [P] [B] 버튼 자리 16칸 제외)', async ($, on) => {
   on('session.measure', (_, e) => ({ changed: e.changed }))
   mock.clock(on)
   await $.session.measure({
@@ -39,7 +39,7 @@ test('맨 위에 구분선이 있다 (왼쪽 여백 1칸 + 왼쪽 [×] [‣] [P]
     component: 'AbovePrompt',
     props: { hasSurvey: false, isWorking: false, maxRows: 10, bodyColumns: 40 } as never,
   })
-  expect(await ui.find({ type: 'Text', text: /^─{27}$/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^─{23}$/ })).toBeDefined()
   await ui.unmount()
 })
 
@@ -179,5 +179,35 @@ test('[P] 버튼: 맨 위 줄에 있고 누를 수 있다', async ($, on) => {
   expect(await ui.find({ text: 'Ponytail save' })).toBeUndefined()
   await ui.press({ key: '[P]' })
   expect(await ui.find({ key: '[P]' })).toBeDefined()
+  await ui.unmount()
+})
+
+test('[B] 버튼: 하단 버튼 줄을 숨기고 펼치며, Clear 는 확인 줄을 거친다', async ($, on) => {
+  on('session.measure', (_, e) => ({ changed: e.changed }))
+  mock.clock(on)
+  await $.session.measure({
+    context: { tokens: 1000, window: 1_000_000, percent: 1 },
+    rateLimits: [],
+    changed: ['context'],
+  })
+  const ui = await $.ui.mount({
+    plugin: 'usage-band',
+    surface: 'terminal',
+    component: 'AbovePrompt',
+    props: { hasSurvey: false, isWorking: false, maxRows: 10, bodyColumns: 120 } as never,
+  })
+  // 기본 펼침: 4개 (Spot Contents Upload·Hide·Save & Exit 없음)
+  for (const id of ['clear', 'resume', 'wiki', 'exit']) expect(await ui.find({ key: `hb-${id}` })).toBeDefined()
+  for (const id of ['upload', 'hide', 'save']) expect(await ui.find({ key: `hb-${id}` })).toBeUndefined()
+  // Clear: 바로 실행하지 않고 확인 줄, No 로 닫힘
+  await ui.press({ key: 'hb-clear' })
+  expect(await ui.find({ key: 'hb-clear-yes' })).toBeDefined()
+  await ui.press({ key: 'hb-clear-no' })
+  expect(await ui.find({ key: 'hb-clear-yes' })).toBeUndefined()
+  // [B] 로 숨김 → 다시 펼침
+  await ui.press({ key: '[B]' })
+  expect(await ui.find({ key: 'hb-clear' })).toBeUndefined()
+  await ui.press({ key: '[B]' })
+  expect(await ui.find({ key: 'hb-clear' })).toBeDefined()
   await ui.unmount()
 })
