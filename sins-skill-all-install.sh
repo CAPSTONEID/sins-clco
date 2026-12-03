@@ -266,6 +266,7 @@ install_external_skills() {
 
     harness_dir="$(clone_external_repo harness https://github.com/revfactory/harness.git)"
     copy_dir_clean "$harness_dir/skills/harness" "$SKILL_DIR/harness"
+    copy_dir_clean "$harness_dir/skills/evolve" "$SKILL_DIR/harness-evolve"
 
     # UI/UX Pro Max — Claude 전용 디자인 인텔리전스 스킬
     uiux_dir="$(clone_external_repo ui-ux-pro-max https://github.com/nextlevelbuilder/ui-ux-pro-max-skill.git)"

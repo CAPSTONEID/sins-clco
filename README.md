@@ -50,7 +50,7 @@
 | Frontend Slides | Claude 전용 | [zarazhangrui/frontend-slides](https://github.com/zarazhangrui/frontend-slides) |
 | Grill Me | Claude 전용 | [mattpocock/skills](https://github.com/mattpocock/skills) |
 | Handoff | Claude 전용 | [mattpocock/skills](https://github.com/mattpocock/skills) |
-| Harness | Claude 전용 | [revfactory/harness](https://github.com/revfactory/harness) |
+| Harness (+ harness-evolve) | Claude 전용 | [revfactory/harness](https://github.com/revfactory/harness) |
 | UI/UX Pro Max | Claude 전용 | [nextlevelbuilder/ui-ux-pro-max-skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) |
 | Hallmark | Claude 전용 | [Nutlope/hallmark](https://github.com/Nutlope/hallmark) |
 | Impeccable | Claude 전용 | [pbakaus/impeccable](https://github.com/pbakaus/impeccable) |
