@@ -329,9 +329,9 @@ export const segSvg = (n: number, lv: number, [from, to]: readonly [string, stri
 // 하단 버튼 줄: herdr 버튼 바(~/.config/herdr-app/mods/hello-button)와 같은 기능·색·순서 (Spot Contents Upload·Hide·Wiki Throw·Compact to Obsidian·Save & Exit 는 뺌)
 // ponytail: herdr 쪽 드래그 순서 바꾸기·파티클은 안 옮김
 export const BTNS = [
-  { id: 'nativecompact', label: 'Compact', color: '#c084fc' },
-  { id: 'clear', label: 'Clear', color: '#ff6b6b' },
-  { id: 'resume', label: 'Resume', color: '#4dd0ff' },
+  { id: 'nativecompact', label: 'Compact', color: '#ffff4f' },
+  { id: 'clear', label: 'Clear', color: '#fcc7c1' },
+  { id: 'resume', label: 'Resume', color: '#16f529' },
   { id: 'exit', label: 'Exit', color: '#e5e5e5' },
 ] as const
 
@@ -1000,7 +1000,7 @@ tasks.length > 0 && (
                   plain
                   onPress={() => void actions[b.id]().catch(err => $.ui.toast(`${b.label} 실패: ${String(err).slice(0, 80)}`))}
                 >
-                  <Text bold color={b.id === 'nativecompact' ? '#ffffff' : '#111111'} backgroundColor={b.color}>{` ${b.label} `}</Text>
+                  <Text bold color="#111111" backgroundColor={b.color}>{` ${b.label} `}</Text>
                 </Button>
               ))}
             </Box>
