@@ -326,12 +326,12 @@ export const segSvg = (n: number, lv: number, [from, to]: readonly [string, stri
   )
 }
 
-// 하단 버튼 줄: herdr 버튼 바(~/.config/herdr-app/mods/hello-button)와 같은 기능·색·순서 (Spot Contents Upload·Hide·Save & Exit 는 뺌)
+// 하단 버튼 줄: herdr 버튼 바(~/.config/herdr-app/mods/hello-button)와 같은 기능·색·순서 (Spot Contents Upload·Hide·Wiki Throw·Compact to Obsidian·Save & Exit 는 뺌)
 // ponytail: herdr 쪽 드래그 순서 바꾸기·파티클은 안 옮김
 export const BTNS = [
+  { id: 'nativecompact', label: 'Compact', color: '#c084fc' },
   { id: 'clear', label: 'Clear', color: '#ff6b6b' },
   { id: 'resume', label: 'Resume', color: '#4dd0ff' },
-  { id: 'wiki', label: 'Wiki Throw', color: '#a3e635' },
   { id: 'exit', label: 'Exit', color: '#e5e5e5' },
 ] as const
 
@@ -467,11 +467,11 @@ export const register: Register = (on, options) => {
     // 하단 버튼 줄 ([B] 로 숨기기·펼치기) 동작
     const isBtnOpen = await read($, btnOpen)
     const actions: Record<(typeof BTNS)[number]['id'], () => Promise<unknown>> = {
+      // 기본 /compact 명령 바로 실행
+      nativecompact: () => $.command.run({ command: 'compact' }),
       // 확인 줄([Yes] [No])을 띄우고 Yes 일 때만 /clear
       clear: () => update($, picker, x => (x === 'clear' ? null : 'clear')),
       resume: () => $.command.run({ command: 'resume' }),
-      // 입력창에 넣기만 함 (Enter 없음)
-      wiki: () => $.prompt.fill({ text: '/sins-wiki-pass ', mode: 'insert' }),
       exit: () => $.command.run({ command: 'exit' }),
     }
     const table = $.ui.resolve(e)
