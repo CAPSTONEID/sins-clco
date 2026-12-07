@@ -1,0 +1,1 @@
+{ "name": "done-fanfare", "version": "0.1.0", "description": "작업이 끝나면 팡파레를 틀고 '완료!' 축하 애니메이션을 띄운 뒤 '다 했습니다'라고 말한다", "types": "./types/index.d.ts" }

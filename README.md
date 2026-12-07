@@ -161,5 +161,6 @@ curl -fsSL https://raw.githubusercontent.com/CAPSTONEID/sins-clco/main/sins-mods
   - 오른쪽: Advisor · Subagents · 렌더 진행
 - **progress-pane** — `/progress` 옆 패널. 네온 다크 흐름도(메인 세션 → Jev → 서브에이전트 카드 → 리드 복귀 → 완료 카드)와 세션 로그, 완료 기록(롤백)
 - **task-progress-band** — 데스크톱 앱 입력창 위 단계 줄과 그라디언트 막대(Tasks·컨텍스트·5시간·7일), usage-band 줄 아래에 표시
+- **done-fanfare** — 답변이 끝날 때마다 팡파레를 틀고 입력창 위에 큰 '완료!' 글자와 꽃가루 애니메이션을 약 5초 띄움. 서브에이전트·중단·에러로 끝난 턴에는 반응하지 않음 (소리는 macOS `afplay`로 재생)
 
-참고: 모드 줄은 해당 플러그인·스킬이 있어야 동작하고, 5시간·7일 한도는 Pro/Max 구독에서만 보입니다. 제거는 `rm -rf ~/.claude/mods/{usage-band,task-progress-band,progress-pane}` 후 `settings.json` 의 `CLAUDE_CODE_PLUGIN_DIRS` 에서 경로를 지웁니다.
+참고: 모드 줄은 해당 플러그인·스킬이 있어야 동작하고, 5시간·7일 한도는 Pro/Max 구독에서만 보입니다. 제거는 `rm -rf ~/.claude/mods/{usage-band,task-progress-band,progress-pane,done-fanfare}` 후 `settings.json` 의 `CLAUDE_CODE_PLUGIN_DIRS` 에서 경로를 지웁니다.
