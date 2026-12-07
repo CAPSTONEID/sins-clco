@@ -1000,7 +1000,7 @@ tasks.length > 0 && (
                   plain
                   onPress={() => void actions[b.id]().catch(err => $.ui.toast(`${b.label} 실패: ${String(err).slice(0, 80)}`))}
                 >
-                  <Text bold color="#111111" backgroundColor={b.color}>{` ${b.label} `}</Text>
+                  <Text bold color={b.id === 'nativecompact' ? '#ffffff' : '#111111'} backgroundColor={b.color}>{` ${b.label} `}</Text>
                 </Button>
               ))}
             </Box>
