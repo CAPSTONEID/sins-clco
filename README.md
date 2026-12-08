@@ -36,6 +36,7 @@
 | `/sins-plan` | 첨부자료를 읽고 마케팅 기획 방향을 논의해 기획 브리프로 확정. |
 | `/sins-autoca` | 캐러셀(카드뉴스) 원고·디자인·이미지·HTML 렌더를 서브에이전트로 자동 제작. |
 | `/sins-vplanma` | 영상 스토리보드를 만들고 확정 컷으로 힉스필드 영상 생성. |
+| `/sins-brand-kitty` | 브랜드 키트·톤앤매너를 단계별 질의응답으로 정리해 브랜드 전용 스킬을 생성. |
 
 ## 함께 설치되는 외부 스킬
 
@@ -124,6 +125,7 @@ Claude Code · Codex CLI · Hermes · Grok CLI(`npm i -g @xai-official/grok`) �
 | `/sins-plan` | (선택) insane-search · `YOUTUBE_API_KEY` · 노션·드라이브 커넥터 |
 | `/sins-autoca` | 힉스필드 MCP · Figma MCP(없으면 PNG까지) · python3 + playwright(Chromium) · humanize-korean |
 | `/sins-vplanma` | 힉스필드 MCP · python3 + playwright(Chromium) · ffmpeg(선택) |
+| `/sins-brand-kitty` | (모듈별 선택) humanize-korean · hyperframes · ego-browser 등. 없으면 설치 여부를 물음 |
 
 PalmierPro MCP 등록 (앱 실행 중일 때 한 번):
 
