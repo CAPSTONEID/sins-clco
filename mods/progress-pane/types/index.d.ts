@@ -90,11 +90,16 @@ declare module 'claude-code' {
       // 제목을 눌러 전체 내용을 펼친 항목 키
       expanded: string[]
       // 보고 있는 탭
-      tab: 'git'
+      tab: 'today' | 'git' | 'btn'
+      // 버튼 탭: 저장된 버튼 목록, 편집 중인 버튼 id, 추가 입력칸에 쓰는 글
+      btns: { id: string; label: string; text: string; bg?: string; fg?: string; builtin?: true }[] | null
+      sel: string | null
+      addLabel: string
+      addText: string
       scheme: 'light' | 'dark'
       mode: 'auto' | 'light' | 'dark'
-      // Git 탭에 그릴 줄
-      extra: Record<'git', { text: string; tone: 'fg' | 'cyan' | 'muted' }[]>
+      // 일정·사용량·Git 탭에 그릴 줄
+      extra: Record<'today' | 'git', { text: string; tone: 'fg' | 'cyan' | 'muted'; path?: string; head?: boolean }[]>
       // 흐름도: 세션 로그(최근 도구 호출), 메인 루프 상태
       log: LogLine[]
       lead: Lead | null

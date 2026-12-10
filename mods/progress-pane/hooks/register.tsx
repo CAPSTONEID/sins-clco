@@ -6,6 +6,8 @@ import { hcTitleStatus, mergeSeen, newSubs, parseHc, toggle } from './agents'
 import { jevKind, parseJev } from './jev'
 import { fmt, parsePs } from './render'
 import { argOf, NEON, shortTool } from './flow'
+import { addBtn, BUILTINS, COMBOS, DEFAULT_CMD, effColor, missingBuiltins, moveBtn, normHex, readBtns, removeBtn, restoreBuiltins, updateBtn } from './btn'
+import type { Btn } from './btn'
 import { planRollback, shortId, SNAP_MAX } from './rollback'
 import { dur, fallback, stripReminders } from './run'
 
@@ -59,12 +61,46 @@ const efforts = new Map<string, string>()
 const confirm = atom({ plugin: 'progress-pane', key: 'confirm' } as const, null as string | null)
 // 제목을 눌러 전체 내용을 펼친 항목 키
 const expanded = atom({ plugin: 'progress-pane', key: 'expanded' } as const, [] as string[])
-// 보고 있는 탭: 진행(흐름도) / 완료 기록 / Git
-type TabKey = 'git'
-const tab = atom({ plugin: 'progress-pane', key: 'tab' } as const, 'git' as TabKey)
+// 보고 있는 탭: 진행(흐름도) / 완료 기록 / 일정(옵시디언 오늘 노트) / Git
+type TabKey = 'today' | 'git' | 'btn'
+const tab = atom({ plugin: 'progress-pane', key: 'tab' } as const, 'today' as TabKey)
 const TABS: readonly (readonly [TabKey, string])[] = [
+  ['today', '일정'],
   ['git', 'Git'],
+  ['btn', '버튼'],
 ]
+// 버튼 탭: usage-band 하단 버튼 줄의 목록(기본 버튼 7개 + 내가 만든 버튼, 눌러서 Claude 채팅에 보낼 말 또는 /명령). $.store 'buttons' 에 저장
+// null 은 아직 못 읽음 — usage-band 는 이때 기본 버튼을 그대로 그림
+const btns = atom({ plugin: 'progress-pane', key: 'btns' } as const, null as Btn[] | null)
+// 편집 중인 버튼 id, 추가 입력칸에 쓰는 글
+const sel = atom({ plugin: 'progress-pane', key: 'sel' } as const, null as string | null)
+const addLabel = atom({ plugin: 'progress-pane', key: 'addLabel' } as const, '')
+const addText = atom({ plugin: 'progress-pane', key: 'addText' } as const, '')
+const BTN_KEY = 'buttons'
+// 저장소 값으로 맞춤: 다른 세션에서 바꾼 것도 3초 폴링 때 따라옴
+async function loadBtns($: EngineInterface): Promise<void> {
+  try {
+    const saved = readBtns(await $.store.get(BTN_KEY))
+    await update($, btns, cur => (same(cur, saved) ? cur : saved))
+  } catch {
+    // 못 읽으면 이전 값 유지
+  }
+}
+async function saveBtns($: EngineInterface, list: Btn[]): Promise<void> {
+  await update($, btns, () => list)
+  await $.store.set(BTN_KEY, list)
+}
+// 추가 입력칸의 글로 버튼을 목록 끝에 붙임
+async function addCustom($: EngineInterface): Promise<void> {
+  const id = `b${await $.clock.now()}`
+  const next = addBtn((await read($, btns)) ?? [...BUILTINS], id, await read($, addLabel), await read($, addText))
+  if (!next) return
+  await saveBtns($, next)
+  await update($, addLabel, () => '')
+  await update($, addText, () => '')
+  await update($, sel, () => id)
+}
+const sendBtn = ($: EngineInterface, b: Btn) => void $.prompt.submit({ text: b.text, asUser: true }).catch(() => undefined)
 // 라이트·다크 팔레트: accent 는 강조 글자, chipOn/chipOff 는 탭 버튼 바탕(버튼 글자는 어두운 색이라 밝은 바탕)
 const PALETTE = {
   dark: { bg: NEON.bg, fg: NEON.fg, muted: NEON.muted, subtle: NEON.subtle, accent: NEON.cyan, chipOn: NEON.cyan, chipOff: NEON.muted },
@@ -104,10 +140,19 @@ async function refreshScheme($: EngineInterface): Promise<Scheme> {
   }
   return now
 }
-// Git 탭에 그릴 줄: 탭을 열 때와 3초 폴링 때만 갱신(읽기 전용)
-type ExtraLine = { text: string; tone: 'fg' | 'cyan' | 'muted' }
-type Extra = Record<'git', ExtraLine[]>
-const extra = atom({ plugin: 'progress-pane', key: 'extra' } as const, { git: [] } as Extra)
+// 일정·Git 탭에 그릴 줄: 탭을 열 때와 3초 폴링 때만 갱신(읽기 전용)
+// path: 볼트 기준 노트 경로(.md 뺀 것) — 있으면 눌러서 옵시디언으로 열림 / head: 분류 제목 줄
+type ExtraLine = { text: string; tone: 'fg' | 'cyan' | 'muted'; path?: string; head?: boolean }
+type Extra = Record<'today' | 'git', ExtraLine[]>
+const extra = atom({ plugin: 'progress-pane', key: 'extra' } as const, { today: [], git: [] } as Extra)
+const VAULT_DIR = 'Library/CloudStorage/Dropbox/Obsidian/SiNSRA2'
+const VAULT = 'SiNSRA2'
+// 폴더 → 분류 이름(표시 순서)
+const GROUPS: readonly (readonly [string, string])[] = [
+  ['01 - SiNSRA2 Schedule', '개인'],
+  ['03 - Work', '업무'],
+  ['02 - Contents Schedule', '콘텐츠'],
+]
 // 창 열기: 현재 모드의 바탕색으로 열고 탭 내용을 미리 읽음
 async function openPane($: EngineInterface): Promise<void> {
   const now = await detectScheme($)
@@ -118,23 +163,56 @@ async function openPane($: EngineInterface): Promise<void> {
   await Promise.all(TABS.map(([key]) => loadExtra($, key)))
 }
 // 탭 하나의 줄을 새로 읽어 값이 바뀔 때만 기록
-async function loadExtra($: EngineInterface, which: keyof Extra): Promise<void> {
+async function loadExtra($: EngineInterface, which: TabKey): Promise<void> {
+  if (which === 'btn') return
   try {
     const now = await $.clock.now()
     let lines: ExtraLine[] = []
-    // 세션 작업 폴더 + 주요 저장소: 변경 파일 수 · 아직 푸시 안 한 커밋 수
-    const script =
-      'for r in .; do top=$(git -C "$r" rev-parse --show-toplevel 2>/dev/null) || continue; ' +
-      'n=$(git -C "$top" status --short | wc -l | tr -d " "); a=$(git -C "$top" rev-list --count "@{u}..HEAD" 2>/dev/null || echo -); ' +
-      'printf "%s\\t%s\\t%s\\n" "$(basename "$top")" "$n" "$a"; done | awk \'!s[$0]++\''
-    const out = (await $.process.run(['sh', '-c', script])).stdout
-    lines = out.split('\n').filter(Boolean).map(row => {
-      const [name = '', n = '0', a = '-'] = row.split('\t')
-      const dirty = n !== '0' || (a !== '-' && a !== '0')
-      return { text: `${dirty ? '●' : '✔'} ${name} · 변경 ${n}${a === '-' ? '' : ` · 미푸시 ${a}`}`, tone: dirty ? 'cyan' : 'muted' }
-    })
-    if (!lines.length) lines = [{ text: 'Git 저장소 없음', tone: 'muted' }]
-  
+    if (which === 'today') {
+      const d = new Date(now)
+      const z = (n: number) => String(n).padStart(2, '0')
+      const day = `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`
+      // 오늘 시작하거나 오늘 마감인 노트(개인·업무·콘텐츠 폴더): 폴더·시각·진행상태·경로
+      // 진행상태는 한 줄 값이거나 다음 줄 "- 값" 목록 둘 다 읽음
+      const script =
+        'cd "$HOME/$1" || exit 0; shift; day=$1; shift; grep -rlE --include=*.md "^(시작|종료): ?\\"?$day" "$@" 2>/dev/null | sort | while IFS= read -r f; do ' +
+        `awk -v day="$day" 'BEGIN{FS=": +"} /^---/{n++; if(n==2) exit} /^시작:/ && !s {s=$2} /^종료:/ && !e {e=$2} ` +
+        `/^진행상태:/ && !p {p=$2; if(p=="") w=1; next} w && /^ *- /{p=$0; sub(/^ *- */,"",p); w=0} ` +
+        `END{t=(substr(s,1,10)==day)?substr(s,12,5):"~" substr(e,12,5); printf "%s\t%s\t",t,p}' "$f"; printf "%s\n" "$f"; done`
+      const dirs = GROUPS.map(([dir]) => dir)
+      const out = (await $.process.run(['sh', '-c', script, '_', VAULT_DIR, day, ...dirs])).stdout
+      const rows = out.split('\n').filter(Boolean).map(row => {
+        const [t = '', p = '', file = ''] = row.split('\t')
+        return { t, p, file: file.replace(/^\.\//, '') }
+      })
+      for (const [dir, label] of GROUPS) {
+        const mine = rows.filter(r => r.file.startsWith(`${dir}/`)).sort((x, y) => x.t.localeCompare(y.t))
+        if (!mine.length) continue
+        // 분류 사이 빈 줄 한 칸
+        if (lines.length) lines.push({ text: ' ', tone: 'muted' })
+        lines.push({ text: `■ ${label}`, tone: 'cyan', head: true })
+        for (const r of mine) {
+          const done = /완료/.test(r.p)
+          const name = (r.file.split('/').pop() ?? '').replace(/\.md$/, '').replace(/^\d{4}-\d{2}-\d{2} ।? ?/, '')
+          const mark = done ? '✔' : r.p === '일정진행' ? '▶' : '○'
+          lines.push({ text: `${r.t.padEnd(6)} ${mark} ${name}`, tone: done ? 'muted' : r.p === '일정진행' ? 'cyan' : 'fg', path: r.file.replace(/\.md$/, '') })
+        }
+      }
+      if (!lines.length) lines = [{ text: `오늘(${day}) 일정 없음`, tone: 'muted' }]
+    } else {
+      // 세션 작업 폴더 + 주요 저장소: 변경 파일 수 · 아직 푸시 안 한 커밋 수
+      const script =
+        'for r in . "$HOME/herdr-buttons"; do top=$(git -C "$r" rev-parse --show-toplevel 2>/dev/null) || continue; ' +
+        'n=$(git -C "$top" status --short | wc -l | tr -d " "); a=$(git -C "$top" rev-list --count "@{u}..HEAD" 2>/dev/null || echo -); ' +
+        'printf "%s\\t%s\\t%s\\n" "$(basename "$top")" "$n" "$a"; done | awk \'!s[$0]++\''
+      const out = (await $.process.run(['sh', '-c', script])).stdout
+      lines = out.split('\n').filter(Boolean).map(row => {
+        const [name = '', n = '0', a = '-'] = row.split('\t')
+        const dirty = n !== '0' || (a !== '-' && a !== '0')
+        return { text: `${dirty ? '●' : '✔'} ${name} · 변경 ${n}${a === '-' ? '' : ` · 미푸시 ${a}`}`, tone: dirty ? 'cyan' : 'muted' }
+      })
+      if (!lines.length) lines = [{ text: 'Git 저장소 없음', tone: 'muted' }]
+    }
     await update($, extra, e => (same(e[which], lines) ? e : { ...e, [which]: lines }))
   } catch {
     // 읽기 실패 시 이전 값 유지
@@ -336,6 +414,7 @@ export const register: Register = on => {
     await $.command.register({ name: 'progress', description: '진행 상황 창 열기' })
     await $.command.register({ name: 'steps-clear', description: '프롬프트 위 단계 목록 비우기' })
     await $.command.register({ name: 'progress-toggle', description: '진행 상황 창 열기/닫기 전환' })
+    await loadBtns($)
     const savedSteps = await $.store.get(await stepsKey($))
     if (Array.isArray(savedSteps)) await update($, steps, () => savedSteps as Task[])
     // 이 빌드엔 TodoWrite·TaskCreate 가 없어 단계 줄 데이터를 모델이 직접 보내는 도구를 등록
@@ -404,6 +483,7 @@ export const register: Register = on => {
       await refreshStatus($)
       // 보고 있는 탭만 새로 읽고, 라이트·다크 모드 변경도 확인
       await loadExtra($, await read($, tab))
+      await loadBtns($)
       await refreshScheme($)
     })
 
@@ -636,9 +716,10 @@ export const register: Register = on => {
   }).catch(($, e, next) => next(e))
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const { Box, Text, Button } = $.ui.resolve(e)
+    const { Box, Text, Button, Input } = $.ui.resolve(e)
     const view = await read($, tab)
     const more = await read($, extra)
+    const lines = view === 'btn' ? [] : more[view]
     const P = PALETTE[await read($, scheme)]
     const picked = await read($, mode)
     // 버튼은 글자색을 못 정해서 칩(밝은 바탕) 위에 올림
@@ -650,11 +731,68 @@ export const register: Register = on => {
     const tone = (t: ExtraLine['tone']) => (t === 'cyan' ? P.accent : t === 'muted' ? P.muted : P.fg)
     // 좌우 2칸씩 여백 뺀 폭
     const width = Math.max(20, (e.props.bodyColumns ?? 40) - 4)
+    // 버튼 탭 본문: 칩을 누르면 아래에 편집 칸이 열림
+    let btnBody: RenderChildren = null
+    if (view === 'btn') {
+      const list = (await read($, btns)) ?? []
+      const cur = await read($, sel)
+      const b = list.find(x => x.id === cur)
+      const go = (next: Btn[] | null) => {
+        if (next) void saveBtns($, next)
+      }
+      const pill = (key: string, text: string, onPress: () => void) => chip(key, <Button key={key} onPress={onPress}>{text}</Button>, P.chipOff)
+      const colored = (key: string, text: string, c: { bg: string; fg: string }, onPress: () => void) =>
+        chip(key, <Button key={key} onPress={onPress}><Text color={c.fg}>{text}</Text></Button>, c.bg)
+      const rule = <Text key="b-rule" color={P.subtle} wrap="truncate">{'─'.repeat(width)}</Text>
+      btnBody = (
+        <Box key="b-body" flexDirection="column" rowGap={1} marginTop={1}>
+          {list.length === 0 ? (
+            <Text color={P.muted}>버튼 없음 — 아래에서 추가하거나 기본 버튼 복원</Text>
+          ) : (
+            <Box flexDirection="row" columnGap={1} rowGap={1} flexWrap="wrap">
+              {list.map(x => colored(`b-${x.id}`, `${x.id === b?.id ? '▸' : ' '}${x.label}`, effColor(x), () => void update($, sel, () => x.id)))}
+            </Box>
+          )}
+          {rule}
+          {b ? (
+            <Box key="b-edit" flexDirection="column" rowGap={1}>
+              <Text color={P.accent} bold wrap="truncate">{`편집 : ${b.label}`}</Text>
+              <Box flexDirection="row" columnGap={1} rowGap={1} flexWrap="wrap">
+                {pill('b-prev', '▲ 앞', () => go(moveBtn(list, b.id, -1)))}
+                {pill('b-next', '▼ 뒤', () => go(moveBtn(list, b.id, 1)))}
+                {b.text && pill('b-send', '▶ 보내기', () => sendBtn($, b))}
+                {pill('b-del', '삭제', () => {
+                  go(removeBtn(list, b.id))
+                  void update($, sel, () => null)
+                })}
+              </Box>
+              <Text color={P.muted}>색</Text>
+              <Box flexDirection="row" columnGap={1} rowGap={1} flexWrap="wrap">
+                {COMBOS.map(([fg, bg], i) => colored(`b-combo-${i}`, ' 가나 ', { bg, fg }, () => go(updateBtn(list, b.id, { fg, bg }))))}
+                {pill('b-color-reset', '기본색', () => go(updateBtn(list, b.id, { fg: undefined, bg: undefined })))}
+              </Box>
+              <Input key={`b-name-${b.id}`} label="이름 " value={b.label} submitLabel="저장" onSubmit={v => go(v.trim() ? updateBtn(list, b.id, { label: v.trim() }) : null)} />
+              {/* 기본 버튼은 비우면 기본 동작, 채우면 그 말을 채팅에 보냄 / 내가 만든 버튼은 비울 수 없음 */}
+              <Input key={`b-text-${b.id}`} label="내용 " placeholder={b.builtin ? `기본 : ${DEFAULT_CMD[b.id] ?? ''}` : undefined} value={b.text} submitLabel="저장" onSubmit={v => go(b.builtin || v.trim() ? updateBtn(list, b.id, { text: v.trim() }) : null)} />
+              <Input key={`b-fg-${b.id}`} label="글자 " value={effColor(b).fg} submitLabel="적용" onSubmit={v => { const x = normHex(v); if (x) go(updateBtn(list, b.id, { fg: x })) }} />
+              <Input key={`b-bg-${b.id}`} label="배경 " value={effColor(b).bg} submitLabel="적용" onSubmit={v => { const x = normHex(v); if (x) go(updateBtn(list, b.id, { bg: x })) }} />
+              {rule}
+            </Box>
+          ) : (
+            <Text key="b-hint" color={P.muted}>버튼을 누르면 편집 칸이 열림</Text>
+          )}
+          {missingBuiltins(list) > 0 && pill('b-restore', `기본 버튼 ${missingBuiltins(list)}개 복원`, () => go(restoreBuiltins(list)))}
+          <Text color={P.muted}>추가</Text>
+          <Input key="b-add-label" label="이름 " placeholder="버튼 이름" value={await read($, addLabel)} submitLabel="다음" onInput={v => void update($, addLabel, () => v)} onSubmit={() => void addCustom($)} />
+          <Input key="b-add-text" label="내용 " placeholder="보낼 말 또는 /명령" value={await read($, addText)} submitLabel="추가" onInput={v => void update($, addText, () => v)} onSubmit={() => void addCustom($)} />
+        </Box>
+      )
+    }
     return (
       // 창 전체를 바탕색으로 채움(창 높이만큼) · 좌우 2칸씩 같은 여백
       <Box flexDirection="column" paddingX={2} backgroundColor={P.bg} width={e.props.bodyColumns} minHeight={e.props.scroll?.bodyRows}>
         <Text color={P.subtle} wrap="truncate">{'─'.repeat(width)}</Text>
-        <Box flexDirection="row" columnGap={1} flexWrap="wrap">
+        <Box flexDirection="row" columnGap={1} rowGap={1} flexWrap="wrap">
           {TABS.map(([key, label]) =>
             chip(
               `tab-${key}`,
@@ -688,12 +826,25 @@ export const register: Register = on => {
           )}
         </Box>
         <Text color={P.subtle} wrap="truncate">{'─'.repeat(width)}</Text>
-        {more[view].length === 0 && <Text color={P.muted}>불러오는 중…</Text>}
-        {more[view].map((x, i) => (
-          <Text key={`${view}:${i}`} color={tone(x.tone)} wrap="truncate">
-            {x.text}
-          </Text>
-        ))}
+        {view === 'btn' && btnBody}
+        {view !== 'btn' && lines.length === 0 && <Text color={P.muted}>불러오는 중…</Text>}
+        {lines.map((x, i) =>
+          x.path ? (
+            // 눌러서 옵시디언 노트 열기
+            <Button
+              key={`${view}:${i}`}
+              onPress={() => {
+                void $.process.run(['open', `obsidian://open?vault=${VAULT}&file=${encodeURIComponent(x.path ?? '')}`])
+              }}
+            >
+              {x.text}
+            </Button>
+          ) : (
+            <Text key={`${view}:${i}`} color={tone(x.tone)} bold={x.head} wrap="truncate">
+              {x.text}
+            </Text>
+          ),
+        )}
       </Box>
     )
   })

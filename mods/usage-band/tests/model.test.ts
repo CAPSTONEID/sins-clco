@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { busyCount, cavemanFrom, taskSubs, humanizeOf, levelOf, modeNote, nextHumanize, nextMode, fitSteps, prettyModel, renderPct, segSvg, until } from '../hooks/register'
+import { busyCount, isSavedPath, memoryTitle, cavemanFrom, taskSubs, humanizeOf, levelOf, modeNote, nextHumanize, nextMode, fitSteps, prettyModel, renderPct, segSvg, until } from '../hooks/register'
 
 test('모델 id → 표시 이름', async () => {
   expect(prettyModel('claude-opus-5-5')).toBe('Opus 5.5')
@@ -99,4 +99,12 @@ test('단계 막대 Svg: n칸 중 lv칸만 채움', async () => {
   // 0칸이면 채움 그룹 없음
   expect(segSvg(3, 0, ['#000000', '#ffffff'])).not.toContain('url(#g)"/>')
   expect(segSvg(3, 3, ['#000000', '#ffffff'])).toContain('width="68"')
+})
+
+test('Save & Exit: 노트 제목 형식과 저장 경로 판정', async () => {
+  expect(memoryTitle(new Date(2026, 10, 3, 9, 5))).toBe('2026-11-03 । 09-05')
+  expect(isSavedPath('/Users/a/Dropbox/Obsidian/SiNSRA2/06 -  AI Note/Session Record/2026-11-03 । 09-05.md\n')).toBe(true)
+  expect(isSavedPath('')).toBe(false)
+  expect(isSavedPath('저장 실패')).toBe(false)
+  expect(isSavedPath('https://www.notion.so/abc')).toBe(false)
 })

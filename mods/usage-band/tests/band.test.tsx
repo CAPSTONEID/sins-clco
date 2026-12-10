@@ -196,9 +196,9 @@ test('[B] 버튼: 하단 버튼 줄을 숨기고 펼치며, Clear 는 확인 줄
     component: 'AbovePrompt',
     props: { hasSurvey: false, isWorking: false, maxRows: 10, bodyColumns: 120 } as never,
   })
-  // 기본 펼침: 4개 (Spot Contents Upload·Hide·Save & Exit 없음)
-  for (const id of ['nativecompact', 'clear', 'resume', 'exit']) expect(await ui.find({ key: `hb-${id}` })).toBeDefined()
-  for (const id of ['upload', 'hide', 'wiki', 'compact', 'save']) expect(await ui.find({ key: `hb-${id}` })).toBeUndefined()
+  // 기본 펼침: herdr 버튼 바와 같은 11개 (Claude 아이콘 버튼 없음)
+  for (const id of ['nativecompact', 'clear', 'resume', 'wiki', 'compact', 'save', 'exit']) expect(await ui.find({ key: `hb-${id}` })).toBeDefined()
+  expect(await ui.find({ key: 'hb-claude' })).toBeUndefined()
   // Clear: 바로 실행하지 않고 확인 줄, No 로 닫힘
   await ui.press({ key: 'hb-clear' })
   expect(await ui.find({ key: 'hb-clear-yes' })).toBeDefined()

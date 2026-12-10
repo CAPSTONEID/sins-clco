@@ -14,6 +14,17 @@ const ptOpen = atom({ plugin: 'usage-band', key: 'ptOpen' } as const, false)
 // 하단 버튼 줄 펼침 ([B] 버튼), 기본 펼침
 const btnOpen = atom({ plugin: 'usage-band', key: 'btnOpen' } as const, true)
 const jobs = atom({ plugin: 'progress-pane', key: 'jobs' } as const, [])
+// 사이드 패널 [버튼] 탭의 버튼 목록(기본 버튼 + 내가 만든 버튼): 하단 버튼 줄이 이 순서·색·이름대로 그림(읽기만). null 이면 아직 못 읽은 것이라 기본 BTNS
+const customBtns = atom({ plugin: 'progress-pane', key: 'btns' } as const, null)
+// 배경 밝기(WCAG 상대 휘도)로 대비가 큰 쪽(검정/흰색) 글자색 — progress-pane btn.ts 의 textOn 과 같은 계산(플러그인 간 import 불가라 복제)
+const textOn = (hex: string) => {
+  const ch = (i: number) => {
+    const v = parseInt(hex.slice(i, i + 2), 16) / 255
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
+  }
+  const L = 0.2126 * ch(1) + 0.7152 * ch(3) + 0.0722 * ch(5)
+  return 1.05 / (L + 0.05) > (L + 0.05) / 0.05 ? '#ffffff' : '#111111'
+}
 // 옆 칸 표시 여부: 옵션 기본값 위에 /usage-band 로 정한 값($.store)이 우선
 const beside = atom({ plugin: 'usage-band', key: 'beside' } as const, true)
 const agents = atom({ plugin: 'progress-pane', key: 'agents' } as const, [])
@@ -326,14 +337,69 @@ export const segSvg = (n: number, lv: number, [from, to]: readonly [string, stri
   )
 }
 
-// 하단 버튼 줄: herdr 버튼 바(~/.config/herdr-app/mods/hello-button)와 같은 기능·색·순서 (Spot Contents Upload·Hide·Wiki Throw·Compact to Obsidian·Save & Exit 는 뺌)
+// 하단 버튼 줄: herdr 버튼 바(~/.config/herdr-app/mods/hello-button)와 같은 기능 (Claude 아이콘 버튼은 세션 안이라 뺌)
 // ponytail: herdr 쪽 드래그 순서 바꾸기·파티클은 안 옮김
 export const BTNS = [
   { id: 'nativecompact', label: 'Compact', color: '#ffff4f' },
   { id: 'clear', label: 'Clear', color: '#fcc7c1' },
   { id: 'resume', label: 'Resume', color: '#16f529' },
+  { id: 'wiki', label: 'Wiki Throw', color: '#70e1f5' },
+  { id: 'compact', label: 'Compact to Obsidian', color: '#cfd1ef' },
+  { id: 'save', label: 'Save & Exit', color: '#c3fdb8' },
   { id: 'exit', label: 'Exit', color: '#e5e5e5' },
 ] as const
+
+// Save & Exit 저장 위치 = 옵시디언 볼트 "06 -  AI Note/Session Record" (마크다운 파일 1개, 폴더 이름의 공백 2칸 그대로)
+// 홈 폴더 기준 경로라 다른 PC(같은 Dropbox 구조)에서도 그대로 동작: plugin.root = ~/.claude/mods/usage-band → ../../.. = 홈
+const SESSION_REL = 'Library/CloudStorage/Dropbox/Obsidian/SiNSRA2/06 -  AI Note/Session Record'
+// '..' 를 접어 절대 경로로 만듦 (Claude 에 넘기는 경로가 깔끔하도록)
+const foldDots = (p: string) => p.split('/').reduce<string[]>((a, x) => (x === '..' ? (a.pop(), a) : (a.push(x), a)), []).join('/')
+const sessionDir = ($: EngineInterface) => foldDots(`${$.plugin.root}/../../../${SESSION_REL}`)
+// 저장 완료 표시 파일: 노트 파일이 만들어진 뒤에만 Claude 가 그 파일 경로를 씀 (~/.claude/.save-exit.txt)
+const markerFile = ($: EngineInterface) => `${$.plugin.root}/../../.save-exit.txt`
+// 노트 제목(파일명): "2026-11-23 । 14-05" (옵시디언 파일명에 ':' 를 못 쓰므로 '-')
+export const memoryTitle = (d: Date) => {
+  const z = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} । ${z(d.getHours())}-${z(d.getMinutes())}`
+}
+// 표시 파일 내용이 Session Record 폴더의 .md 경로일 때만 저장 성공
+export const isSavedPath = (text: string) => /Session Record\/[^\n]+\.md\s*$/.test(text)
+// Compact to Obsidian 저장 위치 = 옵시디언 볼트 "06 -  AI Note/Compact From AI" (노트 이름: "생성일자 । 대화의 아젠다")
+const COMPACT_REL = 'Library/CloudStorage/Dropbox/Obsidian/SiNSRA2/06 -  AI Note/Compact From AI'
+const compactDir = ($: EngineInterface) => foldDots(`${$.plugin.root}/../../../${COMPACT_REL}`)
+// 이 대화를 요약해 옵시디언 노트 1개로 보내 달라는 요청. 종료하지 않고 세션은 유지 (아젠다는 Claude 가 대화에서 뽑음)
+export const compactPrompt = (dir: string, date: string) =>
+  `지금까지 우리가 나눈 대화를 요약해서 옵시디언 노트 1개로 만들어줘. 폴더: "${dir}" (없으면 만들어줘). 파일 이름: "${date} । 대화의 아젠다.md" 형식으로, 대화의 아젠다 자리에는 이 대화의 핵심 주제를 20자 안팎의 한국어 한 구절로 써줘(파일 이름에 못 쓰는 / \\ : * ? " < > | # 는 빼고, 같은 이름이 있으면 덮어쓰지 말고 뒤에 " 2"를 붙여). 노트 맨 위에 YAML 속성 type: compact-from-ai, created: ${date}, summary: 한 줄 요약 을 넣어줘(summary 값은 반드시 큰따옴표로 감싸고, 값 안에는 큰따옴표를 쓰지 마). 본문은 "## 아젠다", "## 한 일과 결정", "## 바뀐 파일·설정", "## 남은 일" 순서로 짧게 정리해줘. 대화에 없던 내용은 지어내지 말고, 비밀번호·토큰 같은 비밀값은 쓰지 마. 질문 없이 진행하고 끝나면 "저장 완료: 노트 경로" 한 줄만 답해.`
+async function startCompact($: EngineInterface): Promise<void> {
+  const d = new Date(await $.clock.now())
+  $.ui.toast('Compact to Obsidian: 대화를 요약해 옵시디언에 저장 중…')
+  await $.prompt.submit({ text: compactPrompt(compactDir($), memoryTitle(d).slice(0, 10)) })
+}
+
+// 진행 중인 Save & Exit: 메인 턴이 끝날 때마다 표시 파일을 확인하고, 저장된 노트 경로가 있으면 /exit
+// (플러그인이 직접 제출한 글엔 자기 prompt.submit hook 이 안 돌아 "요청이 들어감"을 알 수 없음 → 표시 파일만 기준)
+// ponytail: 모듈 변수라 mod 재로드 중엔 잊힘(그때는 종료 안 함, 세션 유지)
+let saveExit: { marker: string } | undefined
+
+// Save & Exit 시작: context-save 로 세션 저장 + 옵시디언 볼트에 노트 파일 생성을 요청 (종료는 turn.complete hook)
+async function startSaveExit($: EngineInterface): Promise<void> {
+  const marker = markerFile($)
+  // 지난 저장의 경로가 남아 있으면 실패를 성공으로 볼 수 있어 먼저 비움
+  await $.fs.write(marker, '')
+  const title = memoryTitle(new Date(await $.clock.now()))
+  const note = `${sessionDir($)}/${title}.md`
+  saveExit = { marker }
+  $.ui.toast('Save & Exit: 옵시디언에 세션 저장 중… 끝나면 자동 종료')
+  await $.prompt
+    .submit({
+      // 플러그인 prompt.submit 은 "/" 로 시작하는 글을 거부함 → 슬래시 없이 스킬 이름으로 요청
+      text: `context-save 스킬로 현재 세션을 저장해줘. 저장이 끝나면 그 저장 파일 내용 전체를 옵시디언 노트 1개로 만들어줘. 경로: "${note}" (폴더가 없으면 만들고, 같은 이름이 있으면 덮어쓰지 말고 뒤에 " 2"를 붙여). 노트 맨 위에 YAML 속성 type: session-record, created: ${title.slice(0, 10)}, summary: 한 줄 요약 을 넣어줘(summary 값은 반드시 큰따옴표로 감싸고, 값 안에는 큰따옴표를 쓰지 마). 노트가 만들어진 뒤에만 그 파일의 절대 경로 한 줄을 이 파일에 써줘: "${marker}" 질문 없이 진행하고 끝나면 "저장 완료" 한 줄만 답해.`,
+    })
+    .catch(err => {
+      saveExit = undefined
+      throw err
+    })
+}
 
 export const register: Register = (on, options) => {
 
@@ -411,6 +477,28 @@ export const register: Register = (on, options) => {
     return r
   })
 
+  // Save & Exit: 저장 요청 턴(메인 루프)이 끝나면 저장된 노트 경로가 표시 파일에 있을 때만 /exit (저장 실패·중단 시 세션 유지)
+  on('turn.complete', async ($, e, next) => {
+    const r = await next(e)
+    const job = saveExit
+    if (e.agentId || !job) return r
+    const url = e.isAborted ? '' : (await $.fs.read(job.marker).catch(() => '')).trim()
+    if (!isSavedPath(url)) {
+      // 중단이면 취소. 아니면 저장 턴 전에 돌던 다른 턴일 수 있어 계속 기다림
+      if (e.isAborted) {
+        saveExit = undefined
+        $.ui.toast('Save & Exit 중단: 종료하지 않음')
+      }
+      return r
+    }
+    saveExit = undefined
+    await $.fs.write(job.marker, '').catch(() => undefined)
+    $.ui.toast(`옵시디언에 저장 후 종료: ${url}`)
+    // 턴이 기다리는 hook 안에서는 command.run 이 거부됨 → 타이머로 hook 밖에서 실행
+    $.clock.after(0, () => void $.command.run({ command: 'exit' }).catch(() => undefined))
+    return r
+  })
+
   // 메인 루프 요청마다 실제 모델·추론 단계 반영 (서브에이전트 제외)
   on('turn.step', async function* ($, e, next) {
     if (!e.agentId) {
@@ -466,12 +554,18 @@ export const register: Register = (on, options) => {
     }
     // 하단 버튼 줄 ([B] 로 숨기기·펼치기) 동작
     const isBtnOpen = await read($, btnOpen)
+    const customList = await read($, customBtns)
+    const entries = customList ?? BTNS.map(b => ({ id: b.id, label: b.label, text: '', bg: b.color, fg: undefined as string | undefined, builtin: true as boolean | undefined }))
     const actions: Record<(typeof BTNS)[number]['id'], () => Promise<unknown>> = {
       // 기본 /compact 명령 바로 실행
       nativecompact: () => $.command.run({ command: 'compact' }),
       // 확인 줄([Yes] [No])을 띄우고 Yes 일 때만 /clear
       clear: () => update($, picker, x => (x === 'clear' ? null : 'clear')),
       resume: () => $.command.run({ command: 'resume' }),
+      // 입력창에 넣기만 함 (Enter 없음)
+      wiki: () => $.prompt.fill({ text: '/sins-wiki-pass ', mode: 'insert' }),
+      compact: () => startCompact($),
+      save: () => startSaveExit($),
       exit: () => $.command.run({ command: 'exit' }),
     }
     const table = $.ui.resolve(e)
@@ -994,15 +1088,25 @@ tasks.length > 0 && (
               </Box>
             )}
             <Box flexDirection="row" flexWrap="wrap" gap={1}>
-              {BTNS.map(b => (
-                <Button
-                  key={`hb-${b.id}`}
-                  plain
-                  onPress={() => void actions[b.id]().catch(err => $.ui.toast(`${b.label} 실패: ${String(err).slice(0, 80)}`))}
-                >
-                  <Text bold color="#111111" backgroundColor={b.color}>{` ${b.label} `}</Text>
-                </Button>
-              ))}
+              {entries.map(b => {
+                // 기본 버튼은 내용이 비어 있으면 기본 동작, 채워져 있으면 그 말을 채팅에 보냄
+                const run = b.builtin && !b.text ? actions[b.id as keyof typeof actions] : undefined
+                // 기본 버튼 id 가 이 코드에 없으면(옛 저장값) 그리지 않음
+                if (b.builtin && !b.text && !run) return null
+                const bg = b.bg ?? '#fde68a'
+                return (
+                  <Button
+                    key={`hb-${b.id}`}
+                    plain
+                    onPress={() =>
+                      void (run ? run() : $.prompt.submit({ text: b.text, asUser: true }))
+                        .catch(err => $.ui.toast(`${b.label} 실패: ${String(err).slice(0, 80)}`))
+                    }
+                  >
+                    <Text bold color={b.fg ?? textOn(bg)} backgroundColor={bg}>{` ${b.label} `}</Text>
+                  </Button>
+                )
+              })}
             </Box>
           </Box>
         )}
